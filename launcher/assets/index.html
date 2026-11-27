@@ -20,6 +20,12 @@
           <span class="c-appbar__title">Discord Proxy</span>
         </div>
       </div>
+      <div class="c-appbar__status" role="status">
+        <span id="statusBadge" class="c-badge c-badge--neutral">
+          <svg class="c-icon" data-icon="info"></svg>
+          <span id="statusText">Pronto</span>
+        </span>
+      </div>
       <div class="c-appbar__actions">
         <button id="themeBtn" type="button" class="c-button c-button--ghost c-button--icon" title="Alternar tema" aria-label="Alternar tema">
           <svg class="c-icon" data-icon="sol"></svg>
@@ -47,16 +53,6 @@
               <input id="addrInput" class="c-input" type="text" value="103.237.102.191:11111" placeholder="103.237.102.191:11111" autocomplete="off">
             </div>
 
-            <div id="progressBox" class="c-progress" hidden>
-              <div class="c-progress__header">
-                <span id="progressLabel" class="c-progress__label">Liberando Discord...</span>
-                <span id="progressTime" class="c-progress__value">20s</span>
-              </div>
-              <div class="c-progress__track">
-                <div id="progressBar" class="c-progress__bar" style="--c-progress:100%"></div>
-              </div>
-            </div>
-
             <div id="errBanner" class="c-banner c-banner--danger" hidden>
               <svg class="c-icon c-banner__icon" data-icon="erro"></svg>
               <div class="c-banner__content"><span id="errText"></span></div>
@@ -64,7 +60,11 @@
           </div>
 
           <div class="c-card__footer">
-            <button id="launchBtn" type="button" class="c-button c-button--primary" style="inline-size:100%">
+            <button id="stopBtn" type="button" class="c-button">
+              <svg class="c-icon" data-icon="parar"></svg>
+              <span>Fechar Discord</span>
+            </button>
+            <button id="launchBtn" type="button" class="c-button c-button--primary">
               <svg class="c-icon" data-icon="executar"></svg>
               <span>Iniciar Discord</span>
             </button>
@@ -91,16 +91,31 @@
       });
     }
 
-    async function loadSaved() {
+    function setStatus(active) {
+      const badge = document.getElementById('statusBadge');
+      const text = document.getElementById('statusText');
+      if (active) {
+        badge.className = 'c-badge c-badge--success';
+        badge.querySelector('svg').setAttribute('data-icon', 'sucesso');
+        text.textContent = 'Ativo';
+      } else {
+        badge.className = 'c-badge c-badge--neutral';
+        badge.querySelector('svg').setAttribute('data-icon', 'info');
+        text.textContent = 'Pronto';
+      }
+      renderIcons();
+    }
+
+    async function loadStatus() {
       try {
         const res = await fetch('/api/status');
         const data = await res.json();
         if (data.proto) document.getElementById('protoSelect').value = data.proto;
         if (data.addr) document.getElementById('addrInput').value = data.addr;
+        setStatus(Boolean(data.running));
       } catch (_) {}
     }
 
-    // Heartbeat mantém o servidor local vivo e salva última posição da janela
     let lastPos = '';
     setInterval(() => {
       fetch('/api/ping').catch(() => {});
@@ -137,45 +152,31 @@
 
       const btn = document.getElementById('launchBtn');
       btn.disabled = true;
-      document.getElementById('protoSelect').disabled = true;
-      document.getElementById('addrInput').disabled = true;
-
-      const res = await fetch('/api/launch', {
-        method: 'POST',
-        headers: { 'Content-Type': 'text/plain' },
-        body: `${proto}|${addr}`
-      });
-      const data = await res.json();
-
-      if (!data.ok) {
-        document.getElementById('errText').textContent = data.error || 'Erro ao iniciar o Discord.';
-        errBanner.hidden = false;
-        btn.disabled = false;
-        document.getElementById('protoSelect').disabled = false;
-        document.getElementById('addrInput').disabled = false;
-        return;
-      }
-
-      const box = document.getElementById('progressBox');
-      const bar = document.getElementById('progressBar');
-      const timeEl = document.getElementById('progressTime');
-      box.hidden = false;
-
-      let left = 20;
-      const timer = setInterval(async () => {
-        left -= 1;
-        timeEl.textContent = `${left}s`;
-        bar.style.setProperty('--c-progress', `${(left / 20) * 100}%`);
-        if (left <= 0) {
-          clearInterval(timer);
-          await fetch('/api/finish', { method: 'POST' });
-          window.close();
+      try {
+        const res = await fetch('/api/launch', {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain' },
+          body: `${proto}|${addr}`
+        });
+        const data = await res.json();
+        if (!data.ok) {
+          document.getElementById('errText').textContent = data.error || 'Erro ao iniciar o Discord.';
+          errBanner.hidden = false;
+        } else {
+          setStatus(true);
         }
-      }, 1000);
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
+    document.getElementById('stopBtn').addEventListener('click', async () => {
+      await fetch('/api/stop', { method: 'POST' });
+      setStatus(false);
     });
 
     renderIcons();
-    loadSaved();
+    loadStatus();
   </script>
 </body>
 </html>

@@ -7,8 +7,8 @@ Um launcher leve (~600 KB) e independente para Windows, escrito em Rust puro (ap
 ## Como Funciona
 
 1. Escolha o tipo de proxy (**HTTP** ou **SOCKS5**) e informe `endereço:porta` (padrão: `103.237.102.191:11111`).
-2. Ao clicar em **Iniciar Discord**, o app fecha qualquer instância ativa do `Discord.exe`, ativa temporariamente o proxy do usuário no Windows por **20 segundos** e abre o Discord.
-3. Ao final da contagem regressiva de 20 segundos, o app restaura automaticamente a configuração anterior de proxy do Windows e fecha sozinho — o Discord continua aberto na sua conexão direta com as funções liberadas.
+2. Ao clicar em **Iniciar Discord**, o app fecha qualquer instância ativa do `Discord.exe` e abre o Discord com `--proxy-server` aplicado **apenas ao Discord** (sem alterar o proxy do Windows).
+3. O proxy permanece ativo para o Discord enquanto o restante do sistema e a voz UDP seguem diretos.
 
 ## Recursos
 

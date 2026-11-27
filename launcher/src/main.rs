@@ -16,10 +16,9 @@ const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 const PROXY_FILE: &str = "proxy.txt";
 const POS_FILE: &str = "window_pos.txt";
 const WIN_W: i32 = 400;
-const WIN_H: i32 = 430;
+const WIN_H: i32 = 400;
 const DEFAULT_PROTO: &str = "http";
 const DEFAULT_ADDR: &str = "103.237.102.191:11111";
-const REG_PATH: &str = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Internet Settings";
 
 const INDEX_HTML: &[u8] = include_bytes!("../assets/index.html");
 const CUTIA_CSS: &[u8] = include_bytes!("../assets/cutia.css");
@@ -28,23 +27,10 @@ const FONT_SANS: &[u8] = include_bytes!("../assets/SchibstedGrotesk-latin.woff2"
 const FONT_MONO: &[u8] = include_bytes!("../assets/JetBrainsMono-latin.woff2");
 const FAVICON_ICO: &[u8] = include_bytes!("../assets/app.ico");
 
-#[link(name = "wininet")]
-extern "system" {
-    fn InternetSetOptionW(
-        hInternet: *mut core::ffi::c_void,
-        dwOption: u32,
-        lpBuffer: *mut core::ffi::c_void,
-        dwBufferLength: u32,
-    ) -> i32;
-}
-
 #[link(name = "user32")]
 extern "system" {
     fn GetSystemMetrics(nIndex: i32) -> i32;
 }
-
-const INTERNET_OPTION_SETTINGS_CHANGED: u32 = 39;
-const INTERNET_OPTION_REFRESH: u32 = 37;
 
 fn initial_window_pos(pos_path: &Path) -> (i32, i32) {
     let sw = unsafe { GetSystemMetrics(0) }.max(800);
@@ -59,83 +45,6 @@ fn initial_window_pos(pos_path: &Path) -> (i32, i32) {
         }
     }
     ((sw - WIN_W) / 2, (sh - WIN_H) / 2)
-}
-
-fn notify_proxy_change() {
-    unsafe {
-        InternetSetOptionW(std::ptr::null_mut(), INTERNET_OPTION_SETTINGS_CHANGED, std::ptr::null_mut(), 0);
-        InternetSetOptionW(std::ptr::null_mut(), INTERNET_OPTION_REFRESH, std::ptr::null_mut(), 0);
-    }
-}
-
-#[derive(Clone, Default)]
-struct PrevProxy {
-    active: bool,
-    enable: String,
-    server: Option<String>,
-}
-
-fn read_reg_value(name: &str) -> Option<String> {
-    let out = Command::new("reg")
-        .args(["query", REG_PATH, "/v", name])
-        .creation_flags(CREATE_NO_WINDOW)
-        .output()
-        .ok()?;
-    if !out.status.success() {
-        return None;
-    }
-    let txt = String::from_utf8_lossy(&out.stdout);
-    txt.lines()
-        .find(|l| l.contains(name))
-        .and_then(|l| l.split_whitespace().last())
-        .map(|s| s.to_string())
-}
-
-fn enable_temp_system_proxy(proto: &str, addr: &str) -> PrevProxy {
-    let prev = PrevProxy {
-        active: true,
-        enable: read_reg_value("ProxyEnable").unwrap_or_else(|| "0".to_string()),
-        server: read_reg_value("ProxyServer"),
-    };
-
-    let proxy_val = if proto == "socks5" {
-        format!("socks={addr}")
-    } else {
-        addr.to_string()
-    };
-
-    let _ = Command::new("reg")
-        .args(["add", REG_PATH, "/v", "ProxyServer", "/t", "REG_SZ", "/d", &proxy_val, "/f"])
-        .creation_flags(CREATE_NO_WINDOW)
-        .status();
-    let _ = Command::new("reg")
-        .args(["add", REG_PATH, "/v", "ProxyEnable", "/t", "REG_DWORD", "/d", "1", "/f"])
-        .creation_flags(CREATE_NO_WINDOW)
-        .status();
-    notify_proxy_change();
-    prev
-}
-
-fn restore_system_proxy(state: &Arc<Mutex<PrevProxy>>) {
-    let mut guard = state.lock().unwrap();
-    if !guard.active {
-        return;
-    }
-    guard.active = false;
-
-    let enable_val = if guard.enable == "0x1" || guard.enable == "1" { "1" } else { "0" };
-    let _ = Command::new("reg")
-        .args(["add", REG_PATH, "/v", "ProxyEnable", "/t", "REG_DWORD", "/d", enable_val, "/f"])
-        .creation_flags(CREATE_NO_WINDOW)
-        .status();
-
-    if let Some(ref srv) = guard.server {
-        let _ = Command::new("reg")
-            .args(["add", REG_PATH, "/v", "ProxyServer", "/t", "REG_SZ", "/d", srv, "/f"])
-            .creation_flags(CREATE_NO_WINDOW)
-            .status();
-    }
-    notify_proxy_change();
 }
 
 fn running_discord_exe() -> Option<PathBuf> {
@@ -234,19 +143,16 @@ fn kill_discord() {
     }
 }
 
-fn launch_discord(proto: &str, addr: &str, state: &Arc<Mutex<PrevProxy>>) -> Result<(), String> {
+fn launch_discord(proto: &str, addr: &str) -> Result<(), String> {
     let exe = find_discord_exe().ok_or_else(|| "Discord não encontrado no PC.".to_string())?;
     kill_discord();
-    let prev = enable_temp_system_proxy(proto, addr);
-    *state.lock().unwrap() = prev;
 
+    let proxy_flag = format!("--proxy-server={proto}://{addr}");
     Command::new(&exe)
+        .arg(&proxy_flag)
         .spawn()
         .map(|_| ())
-        .map_err(|e| {
-            restore_system_proxy(state);
-            format!("Falha ao abrir o Discord: {e}")
-        })
+        .map_err(|e| format!("Falha ao abrir o Discord: {e}"))
 }
 
 fn json_escape(s: &str) -> String {
@@ -339,7 +245,6 @@ fn parse_saved_proxy(raw: &str) -> (String, String) {
 struct AppState {
     config_path: PathBuf,
     pos_path: PathBuf,
-    proxy_state: Arc<Mutex<PrevProxy>>,
     last_ping: Mutex<Instant>,
     client_seen: AtomicBool,
     should_quit: AtomicBool,
@@ -370,9 +275,10 @@ fn handle_client(mut stream: TcpStream, state: &Arc<AppState>) {
             let saved = fs::read_to_string(&state.config_path).unwrap_or_default();
             let (proto, addr) = parse_saved_proxy(&saved);
             let resp = format!(
-                "{{\"proto\":\"{}\",\"addr\":\"{}\"}}",
+                "{{\"proto\":\"{}\",\"addr\":\"{}\",\"running\":{}}}",
                 json_escape(&proto),
-                json_escape(&addr)
+                json_escape(&addr),
+                is_discord_running()
             );
             send_response(stream, "200 OK", "application/json; charset=utf-8", resp.as_bytes());
         }
@@ -385,19 +291,22 @@ fn handle_client(mut stream: TcpStream, state: &Arc<AppState>) {
                 return;
             }
             let _ = fs::write(&state.config_path, format!("{proto}://{addr}"));
-            let resp = match launch_discord(proto, addr, &state.proxy_state) {
+            let resp = match launch_discord(proto, addr) {
                 Ok(()) => r#"{"ok":true}"#.to_string(),
                 Err(e) => format!("{{\"ok\":false,\"error\":\"{}\"}}", json_escape(&e)),
             };
             send_response(stream, "200 OK", "application/json; charset=utf-8", resp.as_bytes());
+        }
+        ("POST", "/api/stop") => {
+            kill_discord();
+            send_response(stream, "200 OK", "application/json", br#"{"ok":true}"#);
         }
         ("POST", "/api/pos") => {
             let raw_body = String::from_utf8_lossy(&body);
             let _ = fs::write(&state.pos_path, raw_body.trim());
             send_response(stream, "200 OK", "application/json", br#"{"ok":true}"#);
         }
-        ("POST", "/api/finish") | ("POST", "/api/quit") => {
-            restore_system_proxy(&state.proxy_state);
+        ("POST", "/api/quit") => {
             state.should_quit.store(true, Ordering::Relaxed);
             send_response(stream, "200 OK", "application/json", br#"{"ok":true}"#);
         }
@@ -423,7 +332,6 @@ fn main() {
     let state = Arc::new(AppState {
         config_path,
         pos_path,
-        proxy_state: Arc::new(Mutex::new(PrevProxy::default())),
         last_ping: Mutex::new(Instant::now()),
         client_seen: AtomicBool::new(false),
         should_quit: AtomicBool::new(false),
@@ -454,7 +362,6 @@ fn main() {
             .spawn();
     }
 
-    // Mantém servidor vivo enquanto a UI estiver aberta (via heartbeat), independente do processo pai do Edge
     let start = Instant::now();
     loop {
         thread::sleep(Duration::from_millis(500));
@@ -470,6 +377,5 @@ fn main() {
         }
     }
 
-    restore_system_proxy(&state.proxy_state);
     let _ = fs::remove_dir_all(&profile_dir);
 }

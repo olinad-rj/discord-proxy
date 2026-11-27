@@ -6,9 +6,9 @@ A lightweight (~600 KB) standalone Windows launcher written in pure Rust (`std` 
 
 ## How It Works
 
-1. You select the proxy type (**HTTP** or **SOCKS5**) and enter `host:port` (default: `103.237.102.191:11111`).
-2. Clicking **Iniciar Discord** closes any running `Discord.exe`, temporarily enables the Windows user proxy for **20 seconds**, and launches Discord.
-3. After the 20-second countdown, the app automatically restores your previous Windows proxy settings and closes itself — Discord stays open on your direct connection with region-restricted features unlocked.
+1. Select the proxy type (**HTTP** or **SOCKS5**) and enter `host:port` (default: `103.237.102.191:11111`).
+2. Clicking **Iniciar Discord** closes any running `Discord.exe` and launches Discord with `--proxy-server` applied **only to Discord** (without changing Windows system proxy settings).
+3. Your proxy stays active for Discord's API/media signaling while keeping other apps and voice UDP direct.
 
 ## Features
 
