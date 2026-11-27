@@ -3,6 +3,7 @@ launcher/target/
 *.exe
 proxy.txt
 window_pos.txt
+launcher/assets/default_auth.txt
 logs/
 *.log
 diagnostico_*.txt
