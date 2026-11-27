@@ -30,6 +30,9 @@
         <button id="themeBtn" type="button" class="c-button c-button--ghost c-button--icon" title="Alternar tema" aria-label="Alternar tema">
           <svg class="c-icon" data-icon="sol"></svg>
         </button>
+        <button id="exitAppBtn" type="button" class="c-button c-button--ghost c-button--icon" title="Fechar aplicativo" aria-label="Fechar aplicativo">
+          <svg class="c-icon" data-icon="fechar"></svg>
+        </button>
       </div>
     </header>
 
@@ -181,6 +184,11 @@
     document.getElementById('stopBtn').addEventListener('click', async () => {
       await fetch('/api/stop', { method: 'POST' });
       setStatus(false);
+    });
+
+    document.getElementById('exitAppBtn').addEventListener('click', async () => {
+      try { await fetch('/api/quit', { method: 'POST' }); } catch (_) {}
+      window.close();
     });
 
     renderIcons();
