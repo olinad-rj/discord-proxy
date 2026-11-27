@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+<title>Toca Backup</title>
+<rect width="1024" height="1024" rx="230.4" fill="#1E1F20"/>
+<g fill="none" stroke="#C8632A" stroke-width="76" stroke-linecap="round" stroke-linejoin="round">
+<path d="M184 778V560a328 328 0 0 1 656 0v218"/>
+<path d="M102 818h820"/>
+<rect x="336" y="540" width="352" height="168" rx="56"/>
+</g>
+<circle cx="610" cy="624" r="36" fill="#C8632A"/>
+</svg>

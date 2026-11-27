@@ -1,0 +1,8 @@
+# Build & runtime artifacts
+launcher/target/
+*.exe
+proxy.txt
+window_pos.txt
+logs/
+*.log
+diagnostico_*.txt
