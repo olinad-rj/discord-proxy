@@ -41,6 +41,25 @@
         <div class="c-card">
           <div class="c-card__body">
             <div class="c-field">
+              <label class="c-field__label" for="profileSelect">Servidor (Perfil)</label>
+              <div class="c-select">
+                <select id="profileSelect" class="c-select__control">
+                  <option value="0" selected>Alemanha — Frankfurt (mais rápido)</option>
+                  <option value="1">Reino Unido — Londres</option>
+                  <option value="2">EUA — Piscataway</option>
+                  <option value="3">Espanha — Madrid</option>
+                  <option value="4">EUA — Orem</option>
+                  <option value="5">EUA — Santa Clara</option>
+                  <option value="6">EUA — Los Angeles 1</option>
+                  <option value="7">Polônia — Varsóvia</option>
+                  <option value="8">EUA — Los Angeles 2</option>
+                  <option value="9">EUA — Los Angeles 3</option>
+                </select>
+                <svg class="c-icon c-select__icon" data-icon="chevron-baixo"></svg>
+              </div>
+            </div>
+
+            <div class="c-field">
               <label class="c-field__label" for="protoSelect">Tipo de proxy</label>
               <div class="c-select">
                 <select id="protoSelect" class="c-select__control">
@@ -48,28 +67,6 @@
                   <option value="socks5">SOCKS5</option>
                 </select>
                 <svg class="c-icon c-select__icon" data-icon="chevron-baixo"></svg>
-              </div>
-            </div>
-
-            <div class="c-field">
-              <label class="c-field__label" for="addrInput">Endereço e porta</label>
-              <input id="addrInput" class="c-input" type="text" value="64.137.10.153:5803" placeholder="64.137.10.153:5803" autocomplete="off">
-            </div>
-
-            <label class="c-checkbox">
-              <input id="useAuth" class="c-checkbox__input" type="checkbox">
-              <span class="c-checkbox__box"><svg class="c-icon c-icon--check" data-icon="check"></svg></span>
-              <span class="c-checkbox__label">Proxy com login e senha</span>
-            </label>
-
-            <div id="authFields" class="c-stack" hidden>
-              <div class="c-field">
-                <label class="c-field__label" for="userInput">Usuário</label>
-                <input id="userInput" class="c-input" type="text" autocomplete="off">
-              </div>
-              <div class="c-field">
-                <label class="c-field__label" for="passInput">Senha</label>
-                <input id="passInput" class="c-input" type="password" autocomplete="off">
               </div>
             </div>
 
@@ -132,22 +129,13 @@
       renderIcons();
     }
 
-    const useAuthEl = document.getElementById('useAuth');
-    const authFieldsEl = document.getElementById('authFields');
-    useAuthEl.addEventListener('change', () => {
-      authFieldsEl.hidden = !useAuthEl.checked;
-    });
-
     async function loadStatus() {
       try {
         const res = await fetch('/api/status');
         const data = await res.json();
+        if (data.profile !== undefined) document.getElementById('profileSelect').value = String(data.profile);
         if (data.proto) document.getElementById('protoSelect').value = data.proto;
-        if (data.addr) document.getElementById('addrInput').value = data.addr;
         document.getElementById('forceUdp').checked = Boolean(data.force_udp);
-        useAuthEl.checked = Boolean(data.use_auth);
-        authFieldsEl.hidden = !useAuthEl.checked;
-        if (data.user) document.getElementById('userInput').value = data.user;
         setStatus(Boolean(data.running));
       } catch (_) {}
     }
@@ -175,20 +163,11 @@
     });
 
     document.getElementById('launchBtn').addEventListener('click', async () => {
+      const profile = document.getElementById('profileSelect').value;
       const proto = document.getElementById('protoSelect').value;
-      const addr = document.getElementById('addrInput').value.trim();
       const forceUdp = document.getElementById('forceUdp').checked ? '1' : '0';
-      const useAuth = useAuthEl.checked ? '1' : '0';
-      const user = document.getElementById('userInput').value.trim();
-      const pass = document.getElementById('passInput').value;
       const errBanner = document.getElementById('errBanner');
       errBanner.hidden = true;
-
-      if (!addr) {
-        document.getElementById('errText').textContent = 'Informe o endereço e a porta do proxy.';
-        errBanner.hidden = false;
-        return;
-      }
 
       const btn = document.getElementById('launchBtn');
       btn.disabled = true;
@@ -196,7 +175,7 @@
         const res = await fetch('/api/launch', {
           method: 'POST',
           headers: { 'Content-Type': 'text/plain' },
-          body: `${proto}|${addr}|${forceUdp}|${useAuth}|${user}|${pass}`
+          body: `${profile}|${proto}|${forceUdp}`
         });
         const data = await res.json();
         if (!data.ok) {

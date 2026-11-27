@@ -15,10 +15,21 @@ use std::time::{Duration, Instant};
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 const PROXY_FILE: &str = "proxy.txt";
 const POS_FILE: &str = "window_pos.txt";
-const WIN_W: i32 = 420;
-const WIN_H: i32 = 520;
+const WIN_W: i32 = 400;
+const WIN_H: i32 = 410;
 const DEFAULT_PROTO: &str = "http";
-const DEFAULT_ADDR: &str = "64.137.10.153:5803";
+const PROFILES: &[&str] = &[
+    "64.137.10.153:5803",  // 0: Frankfurt (fastest)
+    "45.38.107.97:6014",   // 1: London
+    "38.154.185.97:6370",  // 2: Piscataway
+    "64.137.96.74:6641",   // 3: Madrid
+    "23.26.71.145:5628",   // 4: Orem
+    "104.164.49.38:7693",  // 5: Santa Clara
+    "198.23.243.226:6361", // 6: Los Angeles 1
+    "84.247.60.125:6095",  // 7: Warsaw
+    "191.96.254.138:6185", // 8: Los Angeles 2
+    "198.46.161.42:5092",  // 9: Los Angeles 3
+];
 const DEFAULT_AUTH: &str = match option_env!("BUILTIN_AUTH") {
     Some(v) => v,
     None => "",
@@ -287,16 +298,9 @@ fn kill_discord() {
     }
 }
 
-fn resolve_credentials(addr: &str, use_auth: bool, user: &str, pass: &str) -> Option<(String, String)> {
-    if use_auth && !user.is_empty() {
-        return Some((user.to_string(), pass.to_string()));
-    }
-    if addr == DEFAULT_ADDR {
-        if let Some((du, dp)) = DEFAULT_AUTH.trim().split_once(':') {
-            return Some((du.to_string(), dp.to_string()));
-        }
-    }
-    None
+fn resolve_credentials() -> Option<(String, String)> {
+    let (du, dp) = DEFAULT_AUTH.trim().split_once(':')?;
+    if du.is_empty() { None } else { Some((du.to_string(), dp.to_string())) }
 }
 
 fn launch_discord(
@@ -395,19 +399,12 @@ fn send_response(mut stream: TcpStream, status: &str, content_type: &str, body: 
     let _ = stream.write_all(body);
 }
 
-fn parse_saved_proxy(raw: &str) -> (String, String, bool, bool, String) {
+fn parse_saved_profile(raw: &str) -> (usize, String, bool) {
     let mut parts = raw.trim().split('|');
-    let first = parts.next().unwrap_or("");
+    let idx = parts.next().and_then(|s| s.parse::<usize>().ok()).filter(|&i| i < PROFILES.len()).unwrap_or(0);
+    let proto = parts.next().map(|s| s.to_lowercase()).filter(|s| s == "http" || s == "socks5").unwrap_or_else(|| DEFAULT_PROTO.to_string());
     let force_udp = parts.next().unwrap_or("0") == "1";
-    let use_auth = parts.next().unwrap_or("0") == "1";
-    let user = parts.next().unwrap_or("").to_string();
-    if let Some((p, a)) = first.split_once("://") {
-        (p.to_lowercase(), a.to_string(), force_udp, use_auth, user)
-    } else if !first.is_empty() {
-        (DEFAULT_PROTO.to_string(), first.to_string(), force_udp, use_auth, user)
-    } else {
-        (DEFAULT_PROTO.to_string(), DEFAULT_ADDR.to_string(), force_udp, false, String::new())
-    }
+    (idx, proto, force_udp)
 }
 
 struct AppState {
@@ -440,14 +437,12 @@ fn handle_client(mut stream: TcpStream, state: &Arc<AppState>) {
         }
         ("GET", "/api/status") => {
             let saved = fs::read_to_string(&state.config_path).unwrap_or_default();
-            let (proto, addr, force_udp, use_auth, user) = parse_saved_proxy(&saved);
+            let (profile, proto, force_udp) = parse_saved_profile(&saved);
             let resp = format!(
-                "{{\"proto\":\"{}\",\"addr\":\"{}\",\"force_udp\":{},\"use_auth\":{},\"user\":\"{}\",\"running\":{}}}",
+                "{{\"profile\":{},\"proto\":\"{}\",\"force_udp\":{},\"running\":{}}}",
+                profile,
                 json_escape(&proto),
-                json_escape(&addr),
                 force_udp,
-                use_auth,
-                json_escape(&user),
                 is_discord_running()
             );
             send_response(stream, "200 OK", "application/json; charset=utf-8", resp.as_bytes());
@@ -455,22 +450,12 @@ fn handle_client(mut stream: TcpStream, state: &Arc<AppState>) {
         ("POST", "/api/launch") => {
             let raw_body = String::from_utf8_lossy(&body);
             let mut parts = raw_body.trim().split('|');
-            let proto = parts.next().unwrap_or(DEFAULT_PROTO);
-            let addr = parts.next().unwrap_or("").trim().trim_start_matches("socks5://").trim_start_matches("http://");
+            let idx = parts.next().and_then(|s| s.parse::<usize>().ok()).filter(|&i| i < PROFILES.len()).unwrap_or(0);
+            let proto = parts.next().filter(|&s| s == "http" || s == "socks5").unwrap_or(DEFAULT_PROTO);
             let force_udp = parts.next().unwrap_or("0") == "1";
-            let use_auth = parts.next().unwrap_or("0") == "1";
-            let user = parts.next().unwrap_or("").trim();
-            let pass = parts.next().unwrap_or("");
-            if addr.is_empty() {
-                send_response(stream, "400 Bad Request", "application/json", r#"{"ok":false,"error":"Endereço vazio."}"#.as_bytes());
-                return;
-            }
-            if use_auth {
-                let _ = fs::write(&state.config_path, format!("{proto}://{addr}|{}|1|{user}", if force_udp { "1" } else { "0" }));
-            } else {
-                let _ = fs::write(&state.config_path, format!("{proto}://{addr}|{}|0|", if force_udp { "1" } else { "0" }));
-            }
-            let creds = resolve_credentials(addr, use_auth, user, pass);
+            let addr = PROFILES[idx];
+            let _ = fs::write(&state.config_path, format!("{idx}|{proto}|{}", if force_udp { "1" } else { "0" }));
+            let creds = resolve_credentials();
             let resp = match launch_discord(proto, addr, force_udp, creds, &state.relay_cfg, state.relay_port) {
                 Ok(()) => r#"{"ok":true}"#.to_string(),
                 Err(e) => format!("{{\"ok\":false,\"error\":\"{}\"}}", json_escape(&e)),
