@@ -2,13 +2,13 @@
 
 # Discord Proxy
 
-Um launcher leve (~600 KB) e independente para Windows, escrito em Rust puro (apenas `std`, sem dependências externas), criado para liberar o compartilhamento de tela (Screen Share) no Discord em regiões bloqueadas sem precisar manter uma VPN ou proxy ativo o tempo todo.
+Um launcher leve (~600 KB) e independente para Windows, escrito em Rust puro (apenas `std`, sem dependências externas). **Objetivo principal:** liberar **funções bloqueadas por região** no Discord sem precisar manter uma VPN ou proxy ativo o tempo todo.
 
 ## Como Funciona
 
 1. Escolha o tipo de proxy (**HTTP** ou **SOCKS5**) e informe `endereço:porta` (padrão: `103.237.102.191:11111`).
 2. Ao clicar em **Iniciar Discord**, o app fecha qualquer instância ativa do `Discord.exe`, ativa temporariamente o proxy do usuário no Windows por **20 segundos** e abre o Discord.
-3. Ao final da contagem regressiva de 20 segundos, o app restaura automaticamente a configuração anterior de proxy do Windows e fecha sozinho — o Discord continua aberto na sua conexão direta com o Screen Share liberado.
+3. Ao final da contagem regressiva de 20 segundos, o app restaura automaticamente a configuração anterior de proxy do Windows e fecha sozinho — o Discord continua aberto na sua conexão direta com as funções liberadas.
 
 ## Recursos
 

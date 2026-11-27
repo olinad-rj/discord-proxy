@@ -2,13 +2,13 @@
 
 # Discord Proxy
 
-A lightweight (~600 KB) standalone Windows launcher written in pure Rust (`std` only, zero external dependencies) designed to bypass regional Screen Share restrictions on Discord without keeping a VPN/proxy running permanently.
+A lightweight (~600 KB) standalone Windows launcher written in pure Rust (`std` only, zero external dependencies). **Main goal:** unlock **region-restricted features** on Discord without keeping a VPN or proxy running permanently.
 
 ## How It Works
 
 1. You select the proxy type (**HTTP** or **SOCKS5**) and enter `host:port` (default: `103.237.102.191:11111`).
 2. Clicking **Iniciar Discord** closes any running `Discord.exe`, temporarily enables the Windows user proxy for **20 seconds**, and launches Discord.
-3. After the 20-second countdown, the app automatically restores your previous Windows proxy settings and closes itself — Discord stays open on your direct connection with Screen Share unlocked.
+3. After the 20-second countdown, the app automatically restores your previous Windows proxy settings and closes itself — Discord stays open on your direct connection with region-restricted features unlocked.
 
 ## Features
 
