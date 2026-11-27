@@ -143,14 +143,17 @@ fn kill_discord() {
     }
 }
 
-fn launch_discord(proto: &str, addr: &str) -> Result<(), String> {
+fn launch_discord(proto: &str, addr: &str, force_udp: bool) -> Result<(), String> {
     let exe = find_discord_exe().ok_or_else(|| "Discord não encontrado no PC.".to_string())?;
     kill_discord();
 
     let proxy_flag = format!("--proxy-server={proto}://{addr}");
-    Command::new(&exe)
-        .arg(&proxy_flag)
-        .spawn()
+    let mut cmd = Command::new(&exe);
+    cmd.arg(&proxy_flag);
+    if force_udp {
+        cmd.arg("--force-webrtc-ip-handling-policy=disable_non_proxied_udp");
+    }
+    cmd.spawn()
         .map(|_| ())
         .map_err(|e| format!("Falha ao abrir o Discord: {e}"))
 }
@@ -231,14 +234,16 @@ fn send_response(mut stream: TcpStream, status: &str, content_type: &str, body: 
     let _ = stream.write_all(body);
 }
 
-fn parse_saved_proxy(raw: &str) -> (String, String) {
-    let s = raw.trim();
-    if let Some((p, a)) = s.split_once("://") {
-        (p.to_lowercase(), a.to_string())
-    } else if !s.is_empty() {
-        (DEFAULT_PROTO.to_string(), s.to_string())
+fn parse_saved_proxy(raw: &str) -> (String, String, bool) {
+    let mut parts = raw.trim().split('|');
+    let first = parts.next().unwrap_or("");
+    let force_udp = parts.next().unwrap_or("0") == "1";
+    if let Some((p, a)) = first.split_once("://") {
+        (p.to_lowercase(), a.to_string(), force_udp)
+    } else if !first.is_empty() {
+        (DEFAULT_PROTO.to_string(), first.to_string(), force_udp)
     } else {
-        (DEFAULT_PROTO.to_string(), DEFAULT_ADDR.to_string())
+        (DEFAULT_PROTO.to_string(), DEFAULT_ADDR.to_string(), force_udp)
     }
 }
 
@@ -273,25 +278,28 @@ fn handle_client(mut stream: TcpStream, state: &Arc<AppState>) {
         }
         ("GET", "/api/status") => {
             let saved = fs::read_to_string(&state.config_path).unwrap_or_default();
-            let (proto, addr) = parse_saved_proxy(&saved);
+            let (proto, addr, force_udp) = parse_saved_proxy(&saved);
             let resp = format!(
-                "{{\"proto\":\"{}\",\"addr\":\"{}\",\"running\":{}}}",
+                "{{\"proto\":\"{}\",\"addr\":\"{}\",\"force_udp\":{},\"running\":{}}}",
                 json_escape(&proto),
                 json_escape(&addr),
+                force_udp,
                 is_discord_running()
             );
             send_response(stream, "200 OK", "application/json; charset=utf-8", resp.as_bytes());
         }
         ("POST", "/api/launch") => {
             let raw_body = String::from_utf8_lossy(&body);
-            let (proto, addr) = raw_body.trim().split_once('|').unwrap_or((DEFAULT_PROTO, raw_body.trim()));
-            let addr = addr.trim().trim_start_matches("socks5://").trim_start_matches("http://");
+            let mut parts = raw_body.trim().split('|');
+            let proto = parts.next().unwrap_or(DEFAULT_PROTO);
+            let addr = parts.next().unwrap_or("").trim().trim_start_matches("socks5://").trim_start_matches("http://");
+            let force_udp = parts.next().unwrap_or("0") == "1";
             if addr.is_empty() {
                 send_response(stream, "400 Bad Request", "application/json", r#"{"ok":false,"error":"Endereço vazio."}"#.as_bytes());
                 return;
             }
-            let _ = fs::write(&state.config_path, format!("{proto}://{addr}"));
-            let resp = match launch_discord(proto, addr) {
+            let _ = fs::write(&state.config_path, format!("{proto}://{addr}|{}", if force_udp { "1" } else { "0" }));
+            let resp = match launch_discord(proto, addr, force_udp) {
                 Ok(()) => r#"{"ok":true}"#.to_string(),
                 Err(e) => format!("{{\"ok\":false,\"error\":\"{}\"}}", json_escape(&e)),
             };

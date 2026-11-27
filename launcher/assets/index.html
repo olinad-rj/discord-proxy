@@ -53,6 +53,12 @@
               <input id="addrInput" class="c-input" type="text" value="103.237.102.191:11111" placeholder="103.237.102.191:11111" autocomplete="off">
             </div>
 
+            <label class="c-checkbox">
+              <input id="forceUdp" class="c-checkbox__input" type="checkbox">
+              <span class="c-checkbox__box"><svg class="c-icon c-icon--check" data-icon="check"></svg></span>
+              <span class="c-checkbox__label">Forçar UDP pelo proxy (SOCKS5)</span>
+            </label>
+
             <div id="errBanner" class="c-banner c-banner--danger" hidden>
               <svg class="c-icon c-banner__icon" data-icon="erro"></svg>
               <div class="c-banner__content"><span id="errText"></span></div>
@@ -112,6 +118,7 @@
         const data = await res.json();
         if (data.proto) document.getElementById('protoSelect').value = data.proto;
         if (data.addr) document.getElementById('addrInput').value = data.addr;
+        document.getElementById('forceUdp').checked = Boolean(data.force_udp);
         setStatus(Boolean(data.running));
       } catch (_) {}
     }
@@ -141,6 +148,7 @@
     document.getElementById('launchBtn').addEventListener('click', async () => {
       const proto = document.getElementById('protoSelect').value;
       const addr = document.getElementById('addrInput').value.trim();
+      const forceUdp = document.getElementById('forceUdp').checked ? '1' : '0';
       const errBanner = document.getElementById('errBanner');
       errBanner.hidden = true;
 
@@ -156,7 +164,7 @@
         const res = await fetch('/api/launch', {
           method: 'POST',
           headers: { 'Content-Type': 'text/plain' },
-          body: `${proto}|${addr}`
+          body: `${proto}|${addr}|${forceUdp}`
         });
         const data = await res.json();
         if (!data.ok) {
